@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>森林之心：8-bit 數學大冒險</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700&display=swap');
+
+        :root {
+            --pixel-green: #71aa34;
+            --warm-orange: #f4a261;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #1a1a1a;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        /* 遊戲封面與選角畫面 */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(to bottom, #1a2a1a, #0a0a0a);
+            z-index: 5000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.5s ease;
+        }
+
+        .cover-title {
+            font-family: 'Press Start 2P', cursive;
+            font-size: 42px;
+            color: #4ade80;
+            text-align: center;
+            text-shadow: 6px 6px 0px #064e3b;
+            margin-bottom: 2rem;
+            line-height: 1.5;
+        }
+
+        .character-card {
+            background: #2a2a2a;
+            border: 4px solid #444;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .character-card:hover {
+            border-color: #4ade80;
+            transform: translateY(-5px);
+            background: #333;
+        }
+
+        .character-card.selected {
+            border-color: #4ade80;
+            box-shadow: 0 0 20px rgba(74, 222, 128, 0.4);
+        }
+
+        /* 8-bit 地圖樣式 */
+        #game-world {
+            position: relative;
+            width: 1000px;
+            height: 600px;
+            background-color: var(--pixel-green);
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.05) 2px, transparent 2px),
+                linear-gradient(90deg, rgba(0,0,0,0.05) 2px, transparent 2px);
+            background-size: 40px 40px;
+            border: 8px solid #3d251e;
+            image-rendering: pixelated;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .pixel-sprite {
+            position: absolute;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            z-index: 10;
+            image-rendering: pixelated;
+        }
+
+        #player {
+            background: rgba(255,255,255,0.3);
+            border-radius: 50%;
+            z-index: 50;
+            transition: transform 0.05s linear;
+        }
+
+        .npc-zone {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+        }
+
+        .interaction-prompt {
+            position: absolute;
+            top: -40px;
+            background: white;
+            color: black;
+            padding: 4px 10px;
+            border: 3px solid black;
+            font-size: 14px;
+            font-weight: bold;
+            white-space: nowrap;
+            display: none;
+            animation: bounce 0.5s infinite alternate;
+            z-index: 60;
+        }
+
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-5px); }
+        }
+
+        .game-title-text {
+            font-family: 'Press Start 2P', cursive;
+            font-size: 16px;
+            color: #fff;
+            text-shadow: 3px 3px 0px #000;
+        }
+
+        /* 底部成就勳章 */
+        .achievement-slot {
+            width: 80px;
+            height: 80px;
+            background: rgba(0,0,0,0.4);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            border: 2px dashed #555;
+        }
+
+        .achievement-heart {
+            position: absolute;
+            font-size: 40px;
+            color: #ff69b4;
+            opacity: 0.3;
+            filter: drop-shadow(0 0 5px pink);
+        }
+
+        .achievement-item {
+            position: relative;
+            font-size: 40px;
+            z-index: 2;
+            animation: popIn 0.5s ease-out;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            80% { transform: scale(1.3); }
+            100% { transform: scale(1); }
+        }
+
+        /* 操作提示面板 */
+        .controls-hint {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.8);
+            border: 2px solid #4ade80;
+            padding: 12px 18px;
+            border-radius: 8px;
+            color: #fff;
+            z-index: 100;
+            font-size: 14px;
+            pointer-events: none;
+            box-shadow: 4px 4px 0px rgba(0,0,0,0.3);
+        }
+
+        .controls-hint span {
+            color: #4ade80;
+            font-weight: bold;
+        }
+
+        .btn-gba {
+            background: #e74c3c;
+            box-shadow: 0 4px 0 #c0392b;
+            color: white;
+            font-weight: bold;
+            border-radius: 4px;
+        }
+
+        .btn-gba:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #c0392b;
+        }
+
+        .choice-btn {
+            background: #f8fafc;
+            border: 3px solid #e2e8f0;
+            padding: 15px;
+            border-radius: 12px;
+            font-size: 20px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+
+        .choice-btn:hover {
+            border-color: #4ade80;
+            background: #f0fdf4;
+            transform: scale(1.02);
+        }
+
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- [Scene 1] 森林之心：標題畫面 -->
+    <div id="cover-screen" class="overlay-screen">
+        <div class="text-9xl mb-8 animate-pulse">🌲</div>
+        <h1 class="cover-title">HEART OF THE<br>FOREST</h1>
+        <p class="text-white/60 mb-10 tracking-[0.5em] text-lg font-bold">數學大冒險</p>
+        <button onclick="goToSelect()" class="btn-gba px-12 py-5 text-2xl tracking-widest animate-bounce">START GAME</button>
+    </div>
+
+    <!-- [Scene 2] 角色選擇畫面 -->
+    <div id="select-screen" class="overlay-screen hidden">
+        <h2 class="text-white text-3xl font-bold mb-4">選擇你的冒險者</h2>
+        <p class="text-stone-400 mb-12">選一個你喜歡的角色開始森林之旅吧！</p>
+        
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
+            <div class="character-card p-6 rounded-2xl flex flex-col items-center" onclick="selectChar('🐶', '小狗')">
+                <div class="text-7xl mb-4">🐶</div>
+                <div class="text-white font-bold">小狗</div>
+            </div>
+            <div class="character-card p-6 rounded-2xl flex flex-col items-center" onclick="selectChar('🐱', '小貓')">
+                <div class="text-7xl mb-4">🐱</div>
+                <div class="text-white font-bold">小貓</div>
+            </div>
+            <div class="character-card p-6 rounded-2xl flex flex-col items-center" onclick="selectChar('👦', '男生')">
+                <div class="text-7xl mb-4">👦</div>
+                <div class="text-white font-bold">男生</div>
+            </div>
+            <div class="character-card p-6 rounded-2xl flex flex-col items-center" onclick="selectChar('👧', '女生')">
+                <div class="text-7xl mb-4">👧</div>
+                <div class="text-white font-bold">女生</div>
+            </div>
+        </div>
+
+        <div class="flex gap-4">
+            <button onclick="startGame()" id="start-btn" class="btn-gba px-16 py-4 text-xl opacity-50 cursor-not-allowed" disabled>確認選擇</button>
+        </div>
+    </div>
+
+    <!-- UI 狀態欄 -->
+    <div class="w-[1000px] flex justify-between items-center mb-4 px-2">
+        <div class="game-title-text">FOREST QUEST GBA</div>
+        <div class="flex gap-4">
+            <div id="stats-vitality" class="bg-red-600 text-white px-4 py-1 rounded border-2 border-white font-bold">HP: 100</div>
+            <div id="stats-progress" class="bg-blue-600 text-white px-4 py-1 rounded border-2 border-white font-bold">QUEST: 0/4</div>
+        </div>
+    </div>
+
+    <!-- [Scene 3] 遊戲地圖世界 -->
+    <div id="game-shell">
+        <div id="game-world">
+            <div class="controls-hint">
+                <p>⌨️ 移動：<span>上下左右鍵</span></p>
+                <p>💬 對話：<span>[空白鍵]</span></p>
+            </div>
+            <div class="absolute top-20 left-40 text-4xl opacity-20">🌲</div>
+            <div class="absolute top-80 left-20 text-4xl opacity-20">🌲</div>
+            <div class="absolute top-40 right-60 text-4xl opacity-20">🌲</div>
+            <div class="absolute bottom-20 right-20 text-4xl opacity-20">🌲</div>
+            <div id="player" class="pixel-sprite" style="left: 100px; top: 100px;">🏹</div>
+            <div id="npc-container"></div>
+        </div>
+    </div>
+
+    <!-- 成就展示欄 -->
+    <div class="w-[1000px] mt-6 flex items-center justify-center gap-10">
+        <div class="text-stone-500 font-bold tracking-widest text-sm uppercase">森林成就收集</div>
+        <div class="flex gap-4" id="achievement-list">
+            <div class="achievement-slot" id="ach-1" title="小兔的胡蘿蔔"></div>
+            <div class="achievement-slot" id="ach-2" title="松鼠的橡實"></div>
+            <div class="achievement-slot" id="ach-3" title="大象的火車"></div>
+            <div class="achievement-slot" id="ach-4" title="世界樹的種子"></div>
+        </div>
+    </div>
+
+    <!-- 任務視窗 -->
+    <div id="mission-view" class="fixed inset-0 bg-white z-[1000] hidden flex flex-col">
+        <div class="flex justify-between items-center p-6 border-b-8 border-stone-800 bg-stone-100">
+            <div class="flex items-center gap-6">
+                <h2 id="guardian-name" class="text-3xl font-bold">伙伴挑戰</h2>
+                <div id="mission-stars" class="flex gap-2 text-3xl"></div>
+            </div>
+            <button onclick="exitMission()" class="w-12 h-12 flex items-center justify-center bg-stone-800 text-white text-2xl font-bold">X</button>
+        </div>
+        <div class="flex-1 overflow-y-auto p-10">
+            <div class="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+                <div class="lg:col-span-4 flex flex-col items-center gap-8">
+                    <div id="guardian-avatar" class="text-[160px] drop-shadow-2xl">🐰</div>
+                    <div id="memo-pad" class="w-full bg-white border-l-8 border-orange-400 p-6 rounded-xl shadow-sm hidden">
+                        <h4 class="text-stone-400 text-sm font-bold uppercase mb-4 tracking-widest">📝 冒險筆記</h4>
+                        <div id="memo-list" class="space-y-3"></div>
+                    </div>
+                </div>
+                <div class="lg:col-span-8 space-y-8">
+                    <div id="mission-bubble" class="bg-white p-10 rounded-2xl shadow-xl border-4 border-stone-100">
+                        <p id="guardian-text" class="text-2xl leading-relaxed text-stone-700 font-bold mb-10">載入中...</p>
+                        
+                        <!-- 手動輸入區域 -->
+                        <div id="input-area" class="space-y-8 pt-8 border-t-4 border-stone-50">
+                            <input id="user-ans" type="number" class="w-full bg-stone-50 border-4 border-stone-200 p-6 text-4xl text-center rounded-xl focus:outline-none focus:border-orange-400" placeholder="輸入答案" autocomplete="off">
+                            <button onclick="checkStepAnswer()" class="btn-gba w-full py-6 text-2xl tracking-widest">確認回答</button>
+                        </div>
+
+                        <!-- 選項選擇區域 (世界之樹第一題) -->
+                        <div id="choice-area" class="hidden grid grid-cols-1 gap-4 pt-8 border-t-4 border-stone-50">
+                            <!-- 由 JS 動態生成按鈕 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 勝利與警告彈窗 -->
+    <div id="ending-view" class="fixed inset-0 bg-stone-900 text-white z-[2000] hidden flex flex-col items-center justify-center text-center p-20">
+        <div class="text-[120px] mb-10 animate-bounce">👑</div>
+        <h1 class="text-5xl font-bold mb-10" style="font-family:'Press Start 2P'">QUEST CLEAR!</h1>
+        <p class="text-xl mb-12">你成功收集了所有森林之心碎片！</p>
+        <button onclick="location.reload()" class="btn-gba px-16 py-6 text-2xl">PLAY AGAIN</button>
+    </div>
+
+    <div id="alert-box" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 bg-white p-8 rounded-xl hidden z-[3000] shadow-2xl border-8 border-stone-800">
+        <div id="alert-title" class="text-orange-600 font-bold text-2xl mb-4">系統訊息</div>
+        <div id="alert-msg" class="text-stone-700 text-lg mb-8">內容</div>
+        <button onclick="closeAlert()" class="w-full bg-stone-800 text-white py-3 rounded text-xl font-bold">確定</button>
+    </div>
+
+    <script>
+        const missionsData = [
+            { id: 1, name: "小兔波波", icon: "🐰", gift: "🥕", x: 200, y: 450, steps: [
+                { q: "早上我採了 24 根紅蘿蔔，下午採的數量比早上「多出 15 根」，請問下午我採了幾根紅蘿蔔？", a: 39, memo: "下午採收量：39 根" },
+                { q: "如果我把早上(24根)與下午(39根)的紅蘿蔔合併起來，平分裝在 3 個袋子裡，請問每個袋子會有幾根？", a: 21, memo: "每袋平均裝：21 根" },
+                { q: "每一袋的 21 根中，有 5 根要做沙拉，剩下的要分給 4 隻小兔。請問每隻小兔分到幾根？", a: 4, memo: "每隻小兔分得：4 根" }
+            ]},
+            { id: 2, name: "松鼠奇奇", icon: "🐿️", gift: "🌰", x: 500, y: 250, steps: [
+                { q: "我有 5 袋橡實，每一袋裡面剛好裝了 24 顆。請問我總共收集了幾顆橡實？", a: 120, memo: "總橡實量：120 顆" },
+                { q: "其中 30 顆給了貓頭鷹，剩下的要平均分給 6 個盤子。請問每個盤子放幾顆？", a: 15, memo: "每盤裝：15 顆" },
+                { q: "現在每個盤子有 15 顆，如果每個人吃掉 3 顆橡實，請問一盤夠幾個人吃？", a: 5, memo: "每盤可供：5 人" }
+            ]},
+            { id: 3, name: "大象艾瑪", icon: "🐘", gift: "🚂", x: 800, y: 400, steps: [
+                { q: "早上有 82 位遊客，下午來的遊客比早上少了 16 位。請問下午來了多少位？", a: 66, memo: "下午遊客數：66 位" },
+                { q: "下午的 66 位遊客準備搭火車。我們有 6 輛火車，平均分開坐的話，一輛車坐幾人？", a: 11, memo: "每車載客：11 人" },
+                { q: "每位收費 50 元，這輛火車載了 11 位，請問總共收到了多少元？", a: 550, memo: "火車總收費：550 元" }
+            ]},
+            { id: 4, name: "世界之樹", icon: "🌳", gift: "🌱", x: 850, y: 150, steps: [
+                { 
+                    q: "現在是上午 10:45，森林慶典將在 25 分鐘後開始。請問開始的時間是？", 
+                    a: 1110, 
+                    memo: "慶典開始時間：11:10",
+                    type: "choice",
+                    options: [
+                        { label: "上午 11:00", value: 1100 },
+                        { label: "上午 11:10", value: 1110 },
+                        { label: "上午 11:25", value: 1125 }
+                    ]
+                },
+                { q: "慶典準備了 450 個紀念品，要平均分發給 5 個樹根區，每區能得到幾個？", a: 90, memo: "每區得紀念品：90 個" },
+                { q: "這 90 個紀念品中，有一半是貼紙，其餘是種子。請問種子有幾個？", a: 45, memo: "種子數量：45 個" }
+            ]}
+        ];
+
+        const state = {
+            player: { x: 100, y: 100, speed: 6, avatar: '🏹' },
+            vitality: 100,
+            completed: [],
+            currentMission: null,
+            currentStep: 0,
+            inMission: false
+        };
+
+        const keys = {};
+        const playerEl = document.getElementById('player');
+        const npcContainer = document.getElementById('npc-container');
+
+        function goToSelect() {
+            document.getElementById('cover-screen').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('cover-screen').classList.add('hidden');
+                document.getElementById('select-screen').classList.remove('hidden');
+            }, 500);
+        }
+
+        function selectChar(emoji, name) {
+            state.player.avatar = emoji;
+            document.querySelectorAll('.character-card').forEach(card => {
+                card.classList.remove('selected');
+                if(card.innerText.includes(name)) card.classList.add('selected');
+            });
+            const btn = document.getElementById('start-btn');
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            btn.disabled = false;
+        }
+
+        function startGame() {
+            playerEl.innerText = state.player.avatar;
+            document.getElementById('select-screen').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('select-screen').classList.add('hidden');
+                initNPCs();
+                gameLoop();
+            }, 500);
+        }
+
+        function initNPCs() {
+            npcContainer.innerHTML = '';
+            missionsData.forEach(m => {
+                const isUnlocked = m.id === 1 || state.completed.includes(m.id - 1);
+                const isDone = state.completed.includes(m.id);
+                const zone = document.createElement('div');
+                zone.className = `npc-zone ${isUnlocked ? '' : 'grayscale opacity-30'}`;
+                zone.style.left = m.x + 'px';
+                zone.style.top = m.y + 'px';
+                zone.innerHTML = `
+                    <div class="pixel-sprite" style="font-size:56px; position:static;">${isDone ? '✅' : m.icon}</div>
+                    <div class="interaction-prompt" id="prompt-${m.id}">[空白鍵] 對話</div>
+                    <div class="mt-2 bg-black/60 text-white text-xs px-2 py-0.5 rounded font-bold">${m.name}</div>
+                `;
+                npcContainer.appendChild(zone);
+            });
+        }
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+            if(e.code === 'Space') tryInteract();
+        });
+        window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+        function gameLoop() {
+            if (!state.inMission && document.getElementById('select-screen').classList.contains('hidden')) {
+                let dx = 0, dy = 0;
+                if (keys['ArrowUp'] || keys['KeyW']) dy -= state.player.speed;
+                if (keys['ArrowDown'] || keys['KeyS']) dy += state.player.speed;
+                if (keys['ArrowLeft'] || keys['KeyA']) dx -= state.player.speed;
+                if (keys['ArrowRight'] || keys['KeyD']) dx += state.player.speed;
+
+                state.player.x = Math.max(10, Math.min(940, state.player.x + dx));
+                state.player.y = Math.max(10, Math.min(540, state.player.y + dy));
+                playerEl.style.left = state.player.x + 'px';
+                playerEl.style.top = state.player.y + 'px';
+                checkProximity();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        function checkProximity() {
+            missionsData.forEach(m => {
+                const dist = Math.hypot(state.player.x - m.x, state.player.y - m.y);
+                const prompt = document.getElementById(`prompt-${m.id}`);
+                const isUnlocked = m.id === 1 || state.completed.includes(m.id - 1);
+                if (dist < 70 && isUnlocked && !state.completed.includes(m.id)) {
+                    prompt.style.display = 'block';
+                } else if (prompt) {
+                    prompt.style.display = 'none';
+                }
+            });
+        }
+
+        function tryInteract() {
+            if (state.inMission) return;
+            missionsData.forEach(m => {
+                const dist = Math.hypot(state.player.x - m.x, state.player.y - m.y);
+                const isUnlocked = m.id === 1 || state.completed.includes(m.id - 1);
+                if (dist < 70 && isUnlocked && !state.completed.includes(m.id)) startMission(m);
+            });
+        }
+
+        function startMission(mission) {
+            state.inMission = true;
+            state.currentMission = mission;
+            state.currentStep = 0;
+            document.getElementById('guardian-name').innerText = mission.name;
+            document.getElementById('guardian-avatar').innerText = mission.icon;
+            document.getElementById('memo-pad').classList.add('hidden');
+            document.getElementById('memo-list').innerHTML = '';
+            document.getElementById('mission-view').classList.remove('hidden');
+            updateStepUI();
+        }
+
+        function updateStepUI() {
+            const step = state.currentMission.steps[state.currentStep];
+            document.getElementById('guardian-text').innerText = step.q;
+            
+            const stars = document.getElementById('mission-stars');
+            stars.innerHTML = '';
+            for(let i=0; i<3; i++) {
+                const s = document.createElement('span');
+                s.innerText = i < state.currentStep ? '★' : '☆';
+                s.className = i < state.currentStep ? 'text-yellow-500' : 'text-stone-300';
+                stars.appendChild(s);
+            }
+
+            const inputArea = document.getElementById('input-area');
+            const choiceArea = document.getElementById('choice-area');
+            
+            if (step.type === "choice") {
+                inputArea.classList.add('hidden');
+                choiceArea.classList.remove('hidden');
+                choiceArea.innerHTML = '';
+                step.options.forEach(opt => {
+                    const btn = document.createElement('button');
+                    btn.className = 'choice-btn';
+                    btn.innerText = opt.label;
+                    btn.onclick = () => processAnswer(opt.value);
+                    choiceArea.appendChild(btn);
+                });
+            } else {
+                inputArea.classList.remove('hidden');
+                choiceArea.classList.add('hidden');
+                document.getElementById('user-ans').value = '';
+                document.getElementById('user-ans').focus();
+            }
+        }
+
+        function checkStepAnswer() {
+            const val = parseInt(document.getElementById('user-ans').value);
+            processAnswer(val);
+        }
+
+        function processAnswer(userVal) {
+            const step = state.currentMission.steps[state.currentStep];
+            if (userVal === step.a) {
+                const list = document.getElementById('memo-list');
+                document.getElementById('memo-pad').classList.remove('hidden');
+                const memo = document.createElement('div');
+                memo.className = 'bg-orange-50 p-3 rounded-lg text-lg font-bold border-2 border-orange-100 animate-bounce';
+                memo.innerHTML = `📍 ${step.memo}`;
+                list.appendChild(memo);
+                
+                state.currentStep++;
+                if (state.currentStep >= 3) {
+                    state.completed.push(state.currentMission.id);
+                    document.getElementById('stats-progress').innerText = `QUEST: ${state.completed.length}/4`;
+                    unlockAchievement(state.currentMission);
+                    showAlert("恭喜完成！", `${state.currentMission.name} 送給你一個 ${state.currentMission.gift} 做為感謝！`, "SUCCESS");
+                    exitMission();
+                    if(state.completed.length === 4) document.getElementById('ending-view').classList.remove('hidden');
+                } else {
+                    showAlert("答對了！", "獲得一條新線索，請繼續挑戰下一題。", "SUCCESS");
+                    updateStepUI();
+                }
+            } else {
+                state.vitality -= 10;
+                document.getElementById('stats-vitality').innerText = `HP: ${state.vitality}`;
+                document.getElementById('mission-bubble').classList.add('shake');
+                setTimeout(() => document.getElementById('mission-bubble').classList.remove('shake'), 400);
+                if (state.vitality <= 0) {
+                    showAlert("體力耗盡", "森林挑戰失敗，請重新再來。");
+                    setTimeout(() => location.reload(), 2000);
+                } else showAlert("再想想看？", "觀察看看題目中的數字關係。");
+            }
+        }
+
+        function unlockAchievement(mission) {
+            const slot = document.getElementById(`ach-${mission.id}`);
+            slot.style.borderStyle = "solid";
+            slot.style.borderColor = "#ff69b4";
+            slot.innerHTML = `
+                <div class="achievement-heart">❤</div>
+                <div class="achievement-item">${mission.gift}</div>
+            `;
+        }
+
+        function exitMission() {
+            state.inMission = false;
+            document.getElementById('mission-view').classList.add('hidden');
+            initNPCs();
+        }
+
+        function showAlert(title, msg, type) {
+            const box = document.getElementById('alert-box');
+            document.getElementById('alert-title').innerText = title;
+            document.getElementById('alert-title').style.color = type === "SUCCESS" ? "#16a34a" : "#dc2626";
+            document.getElementById('alert-msg').innerText = msg;
+            box.classList.remove('hidden');
+        }
+
+        function closeAlert() { document.getElementById('alert-box').classList.add('hidden'); }
+    </script>
+</body>
+</html>
